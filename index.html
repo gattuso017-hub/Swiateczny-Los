@@ -399,20 +399,14 @@ async function updateUI() {
         const own = ownLetter[user];
 
         if (!user) {
-            availableDiv.textContent =
-                "Wybierz swoje imię, aby zobaczyć dostępne literki.";
-            resultDiv.textContent = "";
-        } else {
+    availableDiv.textContent = "Wybierz swoje imię.";
+} else {
+    const picks = draws[user]?.picks || [];
+    const remaining = 3 - picks.length;
 
-            const picks = draws[user]?.picks || [];
-            const remaining = 3 - picks.length;
-
-            availableDiv.innerHTML =
-                "Wybrane przez Ciebie literki: <strong>" +
-                (picks.length ? picks.map(escapeHtml).join(", ") : "brak") +
-                "</strong><br>" +
-                "Pozostało wyborów: <strong>" + remaining + "</strong>";
-        }
+    availableDiv.innerHTML =
+        "Pozostało wyborów: <strong>" + remaining + "</strong>";
+}
 
         buttons.forEach(button => {
 
@@ -441,15 +435,6 @@ async function updateUI() {
             }
         });
 
-        if (user && draws[user]?.picks?.length) {
-            const names = draws[user].picks.map(letter =>
-                `${letter} — ${letterMap[letter]}`
-            );
-
-            resultDiv.innerHTML =
-                "<span class='success'>Twoje dotychczasowe losy:</span><br>" +
-                names.map(escapeHtml).join("<br>");
-        }
 
     } catch (error) {
 
@@ -634,7 +619,10 @@ buttons.forEach(button => {
     });
 });
 
-nameInput.addEventListener("change", updateUI);
+nameInput.addEventListener("change", () => {
+    resultDiv.textContent = "";
+    updateUI();
+});
 
 // --------------------------------------------------
 // AKTUALIZACJE NA ŻYWO
