@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -70,7 +69,6 @@ input, select {
     transform: scale(1.04);
 }
 
-/* Zajęte literki są wyszarzone */
 .group-button:disabled,
 .group-button.taken {
     background: #aaa !important;
@@ -80,12 +78,16 @@ input, select {
     transform: none;
 }
 
-/* Własna literka: zablokowana, ale nie wyszarzona */
-.group-button.own-letter:disabled {
+/* Własna literka: czerwona i klikalna — komunikat pojawia się po kliknięciu. */
+.group-button.own-letter {
     background: #b30000 !important;
     color: white !important;
     opacity: 1 !important;
-    cursor: not-allowed;
+    cursor: pointer;
+}
+
+.group-button.own-letter:hover {
+    background: #850000 !important;
 }
 
 #available, #result {
@@ -303,41 +305,47 @@ function isAdmin() {
 // SPRAWDZANIE, CZY LOSOWANIE MOŻNA DOKOŃCZYĆ
 // --------------------------------------------------
 
-function canComplete(remainingVoters, availableLetters) {
+function canComplete(remainingNeeds, availableLetters) {
 
-    if (availableLetters.length !== remainingVoters.length * 3) {
+    const remainingVoters = Object.keys(remainingNeeds);
+    const totalNeeded = remainingVoters.reduce(
+        (sum, person) => sum + remainingNeeds[person],
+        0
+    );
+
+    // Liczba wolnych literek musi być równa liczbie pozostałych wyborów.
+    if (availableLetters.length !== totalNeeded) {
         return false;
     }
 
-    const count = remainingVoters.length;
-
     // Sprawdzamy każdy niepusty podzbiór uczestników.
-    // Każdy z nich musi mieć dostęp do co najmniej
-    // trzech literek na osobę.
-
-    for (let mask = 1; mask < (1 << count); mask++) {
+    // Suma ich dostępnych dla nich literek musi wystarczyć
+    // na wszystkie ich pozostałe wybory.
+    for (let mask = 1; mask < (1 << remainingVoters.length); mask++) {
 
         const subset = [];
+        let demand = 0;
 
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < remainingVoters.length; i++) {
             if (mask & (1 << i)) {
-                subset.push(remainingVoters[i]);
+                const person = remainingVoters[i];
+                subset.push(person);
+                demand += remainingNeeds[person];
             }
         }
 
-        const eligible = availableLetters.filter(letter =>
-            subset.some(user => ownLetter[user] !== letter)
+        const eligibleLetters = availableLetters.filter(letter =>
+            subset.some(person => ownLetter[person] !== letter)
         );
 
-        if (eligible.length < subset.length * 3) {
+        if (eligibleLetters.length < demand) {
             return false;
         }
     }
 
     return true;
 }
-
-// --------------------------------------------------
+    // --------------------------------------------------
 // ODCZYT STANU FIRESTORE
 // --------------------------------------------------
 
@@ -380,107 +388,74 @@ async function getState() {
 
 async function updateUI() {
 
-    stateLoaded = false;
-    buttons.forEach(button => button.disabled = true);
+    if (busy) return;
 
     try {
+
         const { draws, taken } = await getState();
-
-        const user = nameInput.value;
-        const userDraw = draws[user];
-        const selected = userDraw?.picks || [];
-
-        const finishedCount = voters.filter(
-            person => (draws[person]?.picks || []).length === 3
-        ).length;
-
-        const availableVoters = voters.filter(
-            person => !draws[person]
-        );
-
-        if (finishedCount === voters.length) {
-            availableDiv.textContent = "🎉 Wszyscy zakończyli wybieranie!";
-        } else {
-            availableDiv.textContent =
-                `Zakończone losowania: ${finishedCount} z ${voters.length}`;
-        }
-
-        buttons.forEach(button => {
-
-            const letter = button.dataset.letter;
-            const isTaken = taken.has(letter);
-            const alreadySelected = selected.includes(letter);
-            const own = user && ownLetter[user] === letter;
-            const finished = selected.length >= 3;
-
-            // Własna literka nie otrzymuje klasy "taken".
-            // Dlatego pozostaje czerwona, mimo że jest zablokowana.
-            button.classList.toggle("taken", isTaken);
-            button.classList.toggle("own-letter", Boolean(own && !isTaken));
-
-            button.disabled =
-                !stateLoaded && false;
-
-            button.disabled =
-                !user ||
-                !voters.includes(user) ||
-                !stateLoaded ||
-                busy ||
-                isTaken ||
-                own ||
-                finished ||
-                alreadySelected ||
-                Boolean(draws[user] && draws[user].picks.length >= 3);
-
-            button.title = own
-                ? "Nie możesz wybrać własnej literki."
-                : isTaken
-                    ? "Ta literka jest już zajęta."
-                    : "";
-        });
-
-        if (user && draws[user]) {
-            if (selected.length === 3) {
-                resultDiv.innerHTML =
-                    "<span class='success'>🎄 Wybrałeś już wszystkie 3 literki!</span>" +
-                    "<br>Twoje literki: <strong>" +
-                    escapeHtml(selected.join(", ")) +
-                    "</strong>";
-            } else {
-                resultDiv.innerHTML =
-                    "Wybrane literki: <strong>" +
-                    escapeHtml(selected.join(", ")) +
-                    "</strong>" +
-                    `<br>Pozostało wyborów: ${3 - selected.length}`;
-            }
-        } else {
-            resultDiv.textContent = "";
-        }
-
         stateLoaded = true;
 
-        // Ponowne odblokowanie zgodnie z aktualnym stanem
+        const user = nameInput.value;
+        const own = ownLetter[user];
+
+        if (!user) {
+            availableDiv.textContent =
+                "Wybierz swoje imię, aby zobaczyć dostępne literki.";
+            resultDiv.textContent = "";
+        } else {
+
+            const picks = draws[user]?.picks || [];
+            const remaining = 3 - picks.length;
+
+            availableDiv.innerHTML =
+                "Wybrane przez Ciebie literki: <strong>" +
+                (picks.length ? picks.map(escapeHtml).join(", ") : "brak") +
+                "</strong><br>" +
+                "Pozostało wyborów: <strong>" + remaining + "</strong>";
+        }
+
         buttons.forEach(button => {
+
             const letter = button.dataset.letter;
             const isTaken = taken.has(letter);
-            const own = user && ownLetter[user] === letter;
-            const alreadySelected = selected.includes(letter);
+            const isOwn = Boolean(user && own === letter);
+
+            button.classList.toggle("taken", isTaken);
+            button.classList.toggle("own-letter", isOwn && !isTaken);
+
+            const picks = user ? (draws[user]?.picks || []) : [];
+            const alreadyPicked = picks.includes(letter);
+            const finished = picks.length >= 3;
 
             button.disabled =
                 !user ||
-                !voters.includes(user) ||
-                busy ||
                 isTaken ||
-                own ||
-                selected.length >= 3 ||
-                alreadySelected;
+                alreadyPicked ||
+                finished ||
+                busy;
+
+            // Własna literka ma pozostać czerwona i klikalna,
+            // aby po kliknięciu wyświetlić odpowiedni komunikat.
+            if (isOwn && !isTaken && !alreadyPicked && !finished && !busy) {
+                button.disabled = false;
+            }
         });
 
+        if (user && draws[user]?.picks?.length) {
+            const names = draws[user].picks.map(letter =>
+                `${letter} — ${letterMap[letter]}`
+            );
+
+            resultDiv.innerHTML =
+                "<span class='success'>Twoje dotychczasowe losy:</span><br>" +
+                names.map(escapeHtml).join("<br>");
+        }
+
     } catch (error) {
-        console.error("Błąd odczytu stanu Firestore:", error);
+
+        console.error("Błąd odczytu stanu:", error);
 
         stateLoaded = false;
-        buttons.forEach(button => button.disabled = true);
 
         availableDiv.innerHTML =
             "<span class='warning'>Nie udało się odczytać stanu losowania. Spróbuj ponownie.</span>";
@@ -494,6 +469,19 @@ async function updateUI() {
 async function chooseLetter(user, letter) {
 
     if (busy) return;
+
+    if (!user || !voters.includes(user)) {
+        resultDiv.innerHTML =
+            "<span class='warning'>Najpierw wybierz swoje imię.</span>";
+        return;
+    }
+
+    // Własna literka pozostaje czerwona.
+    // Kliknięcie jej pokazuje komunikat i nie zapisuje wyboru.
+    if (ownLetter[user] === letter) {
+        alert("Nie możesz głosować na samego siebie! Wybierz inną literkę.");
+        return;
+    }
 
     busy = true;
     buttons.forEach(button => button.disabled = true);
@@ -559,16 +547,27 @@ async function chooseLetter(user, letter) {
 
             const nextPicks = [...currentPicks, letter];
 
-            const remainingVoters = voters.filter(person => {
-                if (person === user) return false;
-                return (draws[person]?.picks || []).length < 3;
+            // Po tym wyborze obliczamy, ile literek nadal potrzebuje
+            // każdy uczestnik — również osoba właśnie głosująca.
+            const remainingNeeds = {};
+
+            voters.forEach(person => {
+                const personPicks = person === user
+                    ? nextPicks
+                    : (draws[person]?.picks || []);
+
+                const needed = 3 - personPicks.length;
+
+                if (needed > 0) {
+                    remainingNeeds[person] = needed;
+                }
             });
 
             const remainingLetters = letters.filter(item =>
                 !taken.has(item) && item !== letter
             );
 
-            if (!canComplete(remainingVoters, remainingLetters)) {
+            if (!canComplete(remainingNeeds, remainingLetters)) {
                 throw new Error("NO_COMPLETION");
             }
 
@@ -591,7 +590,9 @@ async function chooseLetter(user, letter) {
         });
 
         resultDiv.innerHTML =
-            "<span class='success'>🎉 Literka została zapisana!</span>";
+            "<span class='success'>🎉 Wybór zapisany: " +
+            escapeHtml(letterMap[letter]) +
+            "!</span>";
 
     } catch (error) {
 
@@ -642,17 +643,20 @@ nameInput.addEventListener("change", updateUI);
 function setupRealtime() {
 
     drawCollection
-        .onSnapshot(() => updateUI(), error => {
+        .onSnapshot(() => {
+            if (!busy) updateUI();
+        }, error => {
             console.error("Błąd nasłuchiwania losowań:", error);
         });
 
     lockCollection
-        .onSnapshot(() => updateUI(), error => {
+        .onSnapshot(() => {
+            if (!busy) updateUI();
+        }, error => {
             console.error("Błąd nasłuchiwania literek:", error);
         });
 }
-
-// --------------------------------------------------
+    // --------------------------------------------------
 // PANEL ADMINISTRATORA
 // --------------------------------------------------
 
