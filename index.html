@@ -70,6 +70,7 @@ input, select {
     transform: scale(1.04);
 }
 
+/* Zajęte literki są wyszarzone */
 .group-button:disabled,
 .group-button.taken {
     background: #aaa !important;
@@ -77,6 +78,14 @@ input, select {
     cursor: not-allowed;
     opacity: .7;
     transform: none;
+}
+
+/* Własna literka: zablokowana, ale nie wyszarzona */
+.group-button.own-letter:disabled {
+    background: #b30000 !important;
+    color: white !important;
+    opacity: 1 !important;
+    cursor: not-allowed;
 }
 
 #available, #result {
@@ -404,7 +413,10 @@ async function updateUI() {
             const own = user && ownLetter[user] === letter;
             const finished = selected.length >= 3;
 
-            button.classList.toggle("taken", isTaken || own);
+            // Własna literka nie otrzymuje klasy "taken".
+            // Dlatego pozostaje czerwona, mimo że jest zablokowana.
+            button.classList.toggle("taken", isTaken);
+            button.classList.toggle("own-letter", Boolean(own && !isTaken));
 
             button.disabled =
                 !stateLoaded && false;
