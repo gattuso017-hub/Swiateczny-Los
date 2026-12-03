@@ -4,11 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Świąteczny Los 🎄</title>
-
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
 <style>
 * { box-sizing: border-box; }
@@ -26,7 +24,7 @@ body {
 
 .container {
     width: 100%;
-    max-width: 600px;
+    max-width: 700px;
     padding: 30px;
     border-radius: 20px;
     background: rgba(255,255,255,.95);
@@ -46,67 +44,84 @@ input {
     font-size: 16px;
 }
 
-.groups {
+.people-grid {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 10px;
-    margin-top: 20px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+    margin-top: 18px;
 }
 
-/* Domyślnie wszystkie grupy mają taki sam wygląd. */
-.group-button {
-    padding: 18px 5px;
+.person-button {
+    min-height: 58px;
+    padding: 12px 7px;
     border: none;
     border-radius: 12px;
     background: #b30000;
     color: white;
-    font-size: 20px;
+    font-size: 15px;
     font-weight: bold;
     cursor: pointer;
     transition: background .2s, transform .2s;
 }
 
-.group-button:hover:not(:disabled) {
+.person-button:hover:not(:disabled) {
     background: #850000;
-    transform: scale(1.04);
+    transform: scale(1.02);
 }
 
-/* Szare są tylko grupy już zajęte. */
-.group-button:disabled,
-.group-button.taken {
+.person-button.selected {
+    background: #168a2f;
+    outline: 3px solid #a6d9ae;
+}
+
+.person-button:disabled,
+.person-button.taken {
     background: #aaa !important;
     color: #eee !important;
     cursor: not-allowed;
-    opacity: .7;
+    opacity: .72;
     transform: none;
 }
 
-#available {
+#available, #result, #selectionInfo {
     margin-top: 20px;
-    padding: 12px;
+    padding: 14px;
     background: #f5f5f5;
     border-radius: 10px;
-}
-
-.available-names { color: #b30000; font-weight: bold; }
-
-#result {
-    margin-top: 25px;
-    padding: 20px;
-    background: #f5f5f5;
-    border-radius: 15px;
-    font-size: 18px;
     line-height: 1.5;
 }
 
-.warning { color: #b30000; font-weight: bold; }
-.success { color: #168a2f; font-weight: bold; }
-.winner { margin-top: 10px; font-size: 24px; color: #b30000; }
+.available-names {
+    color: #b30000;
+    font-weight: bold;
+}
 
-#qrCode {
-    margin-top: 25px;
-    display: flex;
-    justify-content: center;
+.warning {
+    color: #b30000;
+    font-weight: bold;
+}
+
+.success {
+    color: #168a2f;
+    font-weight: bold;
+}
+
+#submitDraw {
+    width: 100%;
+    padding: 15px;
+    margin-top: 16px;
+    border: 0;
+    border-radius: 10px;
+    background: #168a2f;
+    color: white;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#submitDraw:disabled {
+    background: #aaa;
+    cursor: not-allowed;
 }
 
 #adminPanel, #adminLogin {
@@ -144,49 +159,94 @@ input {
 
 .log strong { color: #b30000; }
 
-@media (max-width: 500px) {
+@media (max-width: 520px) {
     .container { padding: 20px; }
-    .groups { gap: 5px; }
-    .group-button { padding: 15px 3px; font-size: 17px; }
+
+    .people-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+
+    .person-button {
+        font-size: 14px;
+        min-height: 54px;
+    }
 }
 </style>
 </head>
 
 <body>
 <div class="container">
+
     <h1 id="title">🎄 Świąteczny Los 🎁</h1>
 
-    <p>Wpisz swoje imię i wybierz dostępną grupę.</p>
-    <input id="nameInput" type="text" placeholder="Wpisz swoje imię..." autocomplete="off">
+    <p>Wpisz swoje imię i wybierz dokładnie 3 osoby.</p>
+
+    <input
+        id="nameInput"
+        type="text"
+        placeholder="Wpisz swoje imię..."
+        autocomplete="off"
+    >
 
     <div id="available">Sprawdzanie dostępności...</div>
 
-    <h2>Wybierz grupę</h2>
-    <div class="groups">
-        <button class="group-button" data-group="1">A</button>
-        <button class="group-button" data-group="2">B</button>
-        <button class="group-button" data-group="3">C</button>
-        <button class="group-button" data-group="4">D</button>
-        <button class="group-button" data-group="5">E</button>
-    </div>
+    <h2>Wybierz 3 osoby</h2>
 
-    <div id="result"></div>
-    <div id="qrCode"></div>
+    <p>
+        Każda osoba może zostać wybrana tylko raz.
+        Nie możesz wybrać siebie.
+    </p>
+
+    <div class="people-grid" id="peopleGrid"></div>
+
+    <div id="selectionInfo">Wybrano: 0 z 3</div>
+
+    <button id="submitDraw" disabled>
+        Zatwierdź wybór 3 osób
+    </button>
+
+    <div id="result" aria-live="polite"></div>
 
     <div id="adminPanel">
+
         <h2>🔐 Panel administratora</h2>
 
         <div id="adminLogin">
-            <input id="adminEmail" type="email" placeholder="E-mail administratora">
-            <input id="adminPassword" type="password" placeholder="Hasło administratora">
-            <button class="admin-button" id="adminLoginButton">Zaloguj</button>
+
+            <input
+                id="adminEmail"
+                type="email"
+                placeholder="E-mail administratora"
+            >
+
+            <input
+                id="adminPassword"
+                type="password"
+                placeholder="Hasło administratora"
+            >
+
+            <button class="admin-button" id="adminLoginButton">
+                Zaloguj
+            </button>
+
             <div id="adminLoginResult"></div>
         </div>
 
         <div id="adminControls" style="display:none">
-            <button class="admin-button" id="loadLogs">Pokaż wyniki</button>
-            <button class="admin-button" id="resetData">Resetuj losowanie 2026</button>
-            <button class="admin-button" id="adminLogout">Wyloguj</button>
+
+            <button class="admin-button" id="loadLogs">
+                Pokaż wyniki
+            </button>
+
+            <button class="admin-button" id="resetData">
+                Resetuj losowanie 2026
+            </button>
+
+            <button class="admin-button" id="adminLogout">
+                Wyloguj
+            </button>
+
             <div id="adminLogs"></div>
         </div>
     </div>
@@ -196,7 +256,7 @@ input {
 "use strict";
 
 // ------------------------------------------------------------
-// FIREBASE — użyj danych ze swojej istniejącej aplikacji.
+// FIREBASE
 // ------------------------------------------------------------
 
 const firebaseConfig = {
@@ -216,38 +276,94 @@ const auth = firebase.auth();
 const CURRENT_YEAR = 2026;
 const ADMIN_UID = "CvINwgBdgIUcusVXDkgyAP9Xhvs2";
 
-const groups = {
-    1: ["Magda", "Kazek", "Ania", "Mikołaj"],
-    2: ["Anna", "Jan"],
-    3: ["Sabina", "Artur", "Wiktoria"],
-    4: ["Madzia", "Jarek", "Krzyś"],
-    5: ["Kasia", "Kamil", "Franuś"]
+// ------------------------------------------------------------
+// GŁOSUJĄCY
+// ------------------------------------------------------------
+
+const voters = [
+    "Sabina",
+    "Kasia",
+    "Magda",
+    "Anna",
+    "Jarek"
+];
+
+// ------------------------------------------------------------
+// OSOBY DO WYBORU
+// Kolejność wymieszana.
+// Każda osoba może zostać wybrana tylko raz.
+// ------------------------------------------------------------
+
+const people = [
+    { id: "p01", name: "Kamil" },
+    { id: "p02", name: "Anna Górecka" },
+    { id: "p03", name: "Artur" },
+    { id: "p04", name: "Magda Krężel" },
+    { id: "p05", name: "Jan" },
+    { id: "p06", name: "Sabina" },
+    { id: "p07", name: "Mikołaj" },
+    { id: "p08", name: "Jarek" },
+    { id: "p09", name: "Wiktoria" },
+    { id: "p10", name: "Kazek" },
+    { id: "p11", name: "Kasia" },
+    { id: "p12", name: "Madzia Górecka" },
+    { id: "p13", name: "Franuś" },
+    { id: "p14", name: "Krzysiu" },
+    { id: "p15", name: "Ania" }
+];
+
+// ------------------------------------------------------------
+// POWIĄZANIE GŁOSUJĄCYCH Z SAMYM SOBĄ
+// ------------------------------------------------------------
+
+const ownPersonByVoter = {
+    "Sabina": "p06",
+    "Kasia": "p11",
+    "Magda": "p04",
+    "Anna": "p02",
+    "Jarek": "p08"
 };
 
-const users = ["Kasia", "Jarek", "Sabina", "Anna", "Magda"];
+// ------------------------------------------------------------
+// KOLEKCJE FIREBASE
+// ------------------------------------------------------------
 
-const userGroups = {
-    "Kasia": 5,
-    "Jarek": 4,
-    "Sabina": 3,
-    "Anna": 2,
-    "Magda": 1
-};
+const drawCollection = db.collection("drawsPeople2026");
+const lockCollection = db.collection("personLocks2026");
 
-const drawCollection = db.collection("draws");
-const lockCollection = db.collection("groupLocks");
-const groupNumbers = Object.keys(groups).map(Number);
+const voterDocId = voter =>
+    `${CURRENT_YEAR}_${voter}`;
+
+const personDocId = personId =>
+    `${CURRENT_YEAR}_${personId}`;
+
+// ------------------------------------------------------------
+// ELEMENTY STRONY
+// ------------------------------------------------------------
 
 const nameInput = document.getElementById("nameInput");
 const availableDiv = document.getElementById("available");
 const resultDiv = document.getElementById("result");
-const qrCodeDiv = document.getElementById("qrCode");
-const groupButtons = [...document.querySelectorAll(".group-button")];
+const selectionInfo = document.getElementById("selectionInfo");
+const peopleGrid = document.getElementById("peopleGrid");
+const submitButton = document.getElementById("submitDraw");
+
 const adminPanel = document.getElementById("adminPanel");
 const adminLogin = document.getElementById("adminLogin");
 const adminControls = document.getElementById("adminControls");
 const adminLogs = document.getElementById("adminLogs");
 const adminLoginResult = document.getElementById("adminLoginResult");
+
+// ------------------------------------------------------------
+// ZMIENNE
+// ------------------------------------------------------------
+
+let selectedPeople = new Set();
+let isSubmitting = false;
+
+// ------------------------------------------------------------
+// FUNKCJE POMOCNICZE
+// ------------------------------------------------------------
 
 function escapeHtml(value) {
     const el = document.createElement("span");
@@ -255,16 +371,18 @@ function escapeHtml(value) {
     return el.innerHTML;
 }
 
-function groupLetter(number) {
-    return String.fromCharCode(64 + Number(number));
+function normalizeName(value) {
+    return String(value || "")
+        .trim()
+        .toLocaleLowerCase("pl-PL");
 }
 
-function drawId(user) {
-    return `${CURRENT_YEAR}_${user}`;
-}
+function getVoter() {
+    const typed = normalizeName(nameInput.value);
 
-function lockId(group) {
-    return `${CURRENT_YEAR}_${group}`;
+    return voters.find(
+        voter => normalizeName(voter) === typed
+    ) || null;
 }
 
 function isAdmin() {
@@ -275,431 +393,857 @@ function isAdmin() {
     );
 }
 
-// ------------------------------------------------------------
-// Sprawdzenie, czy pozostałe osoby nadal mogą wylosować
-// różne grupy, z wyłączeniem własnych grup.
-// ------------------------------------------------------------
-
-function canCompleteAssignment(remainingUsers, availableGroups) {
-    if (remainingUsers.length !== availableGroups.length) return false;
-    if (remainingUsers.length === 0) return true;
-
-    let chosenUser = null;
-    let chosenOptions = null;
-
-    for (const user of remainingUsers) {
-        const options = availableGroups.filter(
-            group => userGroups[user] !== group
-        );
-
-        if (chosenOptions === null || options.length < chosenOptions.length) {
-            chosenUser = user;
-            chosenOptions = options;
-        }
-    }
-
-    if (!chosenOptions || chosenOptions.length === 0) return false;
-
-    const nextUsers = remainingUsers.filter(user => user !== chosenUser);
-
-    for (const group of chosenOptions) {
-        const nextGroups = availableGroups.filter(g => g !== group);
-
-        if (canCompleteAssignment(nextUsers, nextGroups)) return true;
-    }
-
-    return false;
+function personById(id) {
+    return people.find(person => person.id === id);
 }
 
 // ------------------------------------------------------------
-// Odczyt zajętych grup i osób, które już losowały.
+// ZABEZPIECZENIE PRZED ZABLOKOWANIEM OSTATNIEGO GŁOSUJĄCEGO
+//
+// Sprawdza, czy pozostałym osobom można przydzielić po 3 osoby.
+// Każda osoba może być przydzielona tylko raz.
+// Nikt nie może dostać samego siebie.
+//
+// Sprawdzamy warunek dla każdego podzbioru głosujących.
+// Dzięki temu nie wystarczy, że ogólna liczba dostępnych osób
+// wynosi 3 razy liczbę pozostałych głosujących.
 // ------------------------------------------------------------
 
-async function readDrawState() {
-    const drawRefs = users.map(user => drawCollection.doc(drawId(user)));
-    const lockRefs = groupNumbers.map(group => lockCollection.doc(lockId(group)));
+function canCompleteAssignment(
+    remainingVoters,
+    availablePeopleIds
+) {
+    const required = remainingVoters.length * 3;
 
-    const drawDocs = await Promise.all(drawRefs.map(ref => ref.get()));
-    const lockDocs = await Promise.all(lockRefs.map(ref => ref.get()));
+    if (availablePeopleIds.length !== required) {
+        return false;
+    }
 
-    const drawnUsers = new Set();
-    const takenGroups = new Set();
+    if (remainingVoters.length === 0) {
+        return availablePeopleIds.length === 0;
+    }
+
+    const count = remainingVoters.length;
+
+    for (let mask = 1; mask < (1 << count); mask++) {
+
+        const subset = remainingVoters.filter(
+            (_, index) => (mask & (1 << index)) !== 0
+        );
+
+        const eligibleCount = availablePeopleIds.filter(
+            personId =>
+                subset.some(
+                    voter => ownPersonByVoter[voter] !== personId
+                )
+        ).length;
+
+        if (eligibleCount < subset.length * 3) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// ------------------------------------------------------------
+// SPRAWDZANIE SPÓJNOŚCI DANYCH Z FIREBASE
+// ------------------------------------------------------------
+
+function validateAndBuildState(drawDocs, lockDocs) {
+
+    const drawnVoters = new Set();
+    const takenPeople = new Set();
+    const expectedLocks = new Map();
 
     drawDocs.forEach(doc => {
+
         if (!doc.exists) return;
 
         const data = doc.data();
-        if (users.includes(data.user)) drawnUsers.add(data.user);
 
-        const group = Number(data.group);
-        if (groupNumbers.includes(group)) takenGroups.add(group);
+        if (
+            !voters.includes(data.voter) ||
+            doc.id !== voterDocId(data.voter)
+        ) {
+            throw new Error("DATA_INCONSISTENT");
+        }
+
+        if (
+            drawnVoters.has(data.voter) ||
+            !Array.isArray(data.selectedPeople) ||
+            data.selectedPeople.length !== 3
+        ) {
+            throw new Error("DATA_INCONSISTENT");
+        }
+
+        const local = new Set();
+
+        for (const personId of data.selectedPeople) {
+
+            if (
+                !people.some(person => person.id === personId) ||
+                local.has(personId) ||
+                ownPersonByVoter[data.voter] === personId ||
+                takenPeople.has(personId)
+            ) {
+                throw new Error("DATA_INCONSISTENT");
+            }
+
+            local.add(personId);
+            takenPeople.add(personId);
+
+            expectedLocks.set(personId, data.voter);
+        }
+
+        drawnVoters.add(data.voter);
     });
+
+    const actualLocks = new Map();
 
     lockDocs.forEach(doc => {
+
         if (!doc.exists) return;
 
-        const group = Number(doc.data().group);
-        if (groupNumbers.includes(group)) takenGroups.add(group);
+        const data = doc.data();
+
+        if (
+            !people.some(person => person.id === data.personId) ||
+            doc.id !== personDocId(data.personId) ||
+            actualLocks.has(data.personId)
+        ) {
+            throw new Error("DATA_INCONSISTENT");
+        }
+
+        actualLocks.set(data.personId, data.voter);
     });
 
-    return { drawnUsers, takenGroups };
-}
-
-// ------------------------------------------------------------
-// KLUCZOWA ZMIANA:
-// funkcja NIE sprawdza imienia wpisanego w polu.
-// Przycisk jest szary wyłącznie wtedy, gdy grupa jest zajęta.
-// ------------------------------------------------------------
-
-async function updateGroupButtons() {
-    try {
-        const { takenGroups } = await readDrawState();
-
-        groupButtons.forEach(button => {
-            const group = Number(button.dataset.group);
-            const isTaken = takenGroups.has(group);
-
-            button.disabled = isTaken;
-            button.classList.toggle("taken", isTaken);
-            button.title = isTaken ? "Ta grupa została już wykorzystana." : "";
-        });
-    } catch (error) {
-        console.error("Nie udało się sprawdzić grup:", error);
-
-        // Brak odpowiedzi z bazy nie może oznaczać,
-        // że własna grupa uczestnika jest ujawniana kolorem.
-        groupButtons.forEach(button => {
-            button.disabled = false;
-            button.classList.remove("taken");
-            button.title = "";
-        });
+    if (actualLocks.size !== expectedLocks.size) {
+        throw new Error("DATA_INCONSISTENT");
     }
+
+    for (const [personId, voter] of expectedLocks) {
+
+        if (actualLocks.get(personId) !== voter) {
+            throw new Error("DATA_INCONSISTENT");
+        }
+    }
+
+    return {
+        drawnVoters,
+        takenPeople
+    };
 }
+
+// ------------------------------------------------------------
+// ODCZYT STANU LOSOWANIA
+// ------------------------------------------------------------
+
+async function readDrawState() {
+
+    const drawRefs = voters.map(
+        voter => drawCollection.doc(voterDocId(voter))
+    );
+
+    const lockRefs = people.map(
+        person => lockCollection.doc(personDocId(person.id))
+    );
+
+    const [drawDocs, lockDocs] = await Promise.all([
+
+        Promise.all(
+            drawRefs.map(ref => ref.get())
+        ),
+
+        Promise.all(
+            lockRefs.map(ref => ref.get())
+        )
+    ]);
+
+    return validateAndBuildState(drawDocs, lockDocs);
+}
+
+// ------------------------------------------------------------
+// INFORMACJA O WYBRANYCH OSOBACH
+// ------------------------------------------------------------
+
+function updateSelectionDisplay() {
+
+    const count = selectedPeople.size;
+
+    selectionInfo.textContent =
+        `Wybrano: ${count} z 3` +
+        (
+            count
+                ? ` — ${[...selectedPeople]
+                    .map(id => personById(id).name)
+                    .join(", ")}`
+                : ""
+        );
+
+    submitButton.disabled =
+        count !== 3 ||
+        !getVoter() ||
+        isSubmitting;
+}
+
+// ------------------------------------------------------------
+// WYŚWIETLANIE OSÓB
+// ------------------------------------------------------------
+
+function renderPeople(takenPeople = new Set()) {
+
+    const voter = getVoter();
+
+    peopleGrid.innerHTML = "";
+
+    people.forEach(person => {
+
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "person-button";
+        button.textContent = person.name;
+        button.dataset.personId = person.id;
+
+        const isTaken = takenPeople.has(person.id);
+
+        const isOwn = Boolean(
+            voter &&
+            ownPersonByVoter[voter] === person.id
+        );
+
+        const isSelected = selectedPeople.has(person.id);
+
+        if (isTaken) {
+            button.classList.add("taken");
+        }
+
+        if (isSelected) {
+            button.classList.add("selected");
+        }
+
+        button.disabled =
+            isTaken ||
+            isOwn ||
+            isSubmitting ||
+            (!isSelected && selectedPeople.size >= 3);
+
+        button.title = isTaken
+            ? "Ta osoba została już wybrana."
+            : isOwn
+                ? "Nie możesz wybrać siebie."
+                : "";
+
+        button.addEventListener("click", () => {
+
+            const currentVoter = getVoter();
+
+            if (
+                isSubmitting ||
+                takenPeople.has(person.id) ||
+                (
+                    currentVoter &&
+                    ownPersonByVoter[currentVoter] === person.id
+                )
+            ) {
+                return;
+            }
+
+            if (selectedPeople.has(person.id)) {
+
+                selectedPeople.delete(person.id);
+
+            } else if (selectedPeople.size < 3) {
+
+                selectedPeople.add(person.id);
+            }
+
+            renderPeople(takenPeople);
+            updateSelectionDisplay();
+        });
+
+        peopleGrid.appendChild(button);
+    });
+
+    updateSelectionDisplay();
+}
+
+// ------------------------------------------------------------
+// WYŚWIETLANIE DOSTĘPNYCH GŁOSUJĄCYCH
+// ------------------------------------------------------------
 
 async function updateAvailableUsers() {
+
     try {
-        const { drawnUsers } = await readDrawState();
-        const available = users.filter(user => !drawnUsers.has(user));
+
+        const { drawnVoters } = await readDrawState();
+
+        const available = voters.filter(
+            voter => !drawnVoters.has(voter)
+        );
 
         availableDiv.innerHTML = available.length
-            ? "Dostępni do losowania: <strong class='available-names'>" +
-              escapeHtml(available.join(", ")) + "</strong>"
-            : "🎉 Wszyscy już dokonali losowania!";
+
+            ? "Pozostali głosujący: <strong class='available-names'>" +
+              escapeHtml(available.join(", ")) +
+              "</strong>"
+
+            : "🎉 Wszyscy głosujący zakończyli wybór!";
+
     } catch (error) {
-        console.error(error);
-        availableDiv.textContent = "Nie udało się odczytać dostępności.";
+
+        console.error("Błąd odczytu losowania:", error);
+
+        availableDiv.innerHTML =
+            "<span class='warning'>" +
+            "Nie udało się odczytać stanu losowania. Spróbuj ponownie." +
+            "</span>";
     }
 }
 
-async function updateEverything() {
-    await Promise.all([updateGroupButtons(), updateAvailableUsers()]);
+// ------------------------------------------------------------
+// AKTUALIZACJA PRZYCISKÓW OSÓB
+// ------------------------------------------------------------
+
+async function updatePeopleButtons() {
+
+    try {
+
+        const { takenPeople } = await readDrawState();
+
+        renderPeople(takenPeople);
+
+    } catch (error) {
+
+        console.error(
+            "Błąd odczytu dostępnych osób:",
+            error
+        );
+
+        // Przy błędzie odczytu blokujemy wybór.
+        // Nie zakładamy, że osoby są wolne.
+
+        peopleGrid.querySelectorAll("button").forEach(
+            button => button.disabled = true
+        );
+
+        submitButton.disabled = true;
+    }
 }
 
-// Wpisywanie imienia NIE zmienia klas ani kolorów grup.
+// ------------------------------------------------------------
+// AKTUALIZACJA CAŁEJ STRONY
+// ------------------------------------------------------------
+
+async function updateEverything() {
+
+    await Promise.all([
+        updateAvailableUsers(),
+        updatePeopleButtons()
+    ]);
+}
+
+// ------------------------------------------------------------
+// ZMIANA WPISANEGO IMIENIA
+// ------------------------------------------------------------
+
 nameInput.addEventListener("input", () => {
+
+    selectedPeople.clear();
+
     resultDiv.textContent = "";
-    qrCodeDiv.innerHTML = "";
+
+    updatePeopleButtons();
 });
 
 // ------------------------------------------------------------
-// LOSOWANIE
+// ZATWIERDZANIE WYBORU
 // ------------------------------------------------------------
 
-groupButtons.forEach(button => {
-    button.addEventListener("click", async () => {
-        const selectedName = nameInput.value.trim();
-        const selectedGroup = Number(button.dataset.group);
+submitButton.addEventListener("click", async () => {
 
-        if (!selectedName) {
-            resultDiv.innerHTML =
-                "<span class='warning'>Najpierw wpisz swoje imię.</span>";
-            return;
-        }
+    const voter = getVoter();
 
-        if (!users.includes(selectedName)) {
-            resultDiv.innerHTML =
-                "<span class='warning'>Nie znaleziono tego imienia.</span>";
-            return;
-        }
+    const chosen = [...selectedPeople];
 
-        resultDiv.textContent = "⏳ Sprawdzanie losowania...";
-        groupButtons.forEach(btn => btn.disabled = true);
+    if (!voter) {
 
-        try {
-            await db.runTransaction(async transaction => {
-                const drawRefs = users.map(user =>
-                    drawCollection.doc(drawId(user))
+        resultDiv.innerHTML =
+            "<span class='warning'>" +
+            "Wpisz jedno z imion: Sabina, Kasia, Magda, Anna lub Jarek." +
+            "</span>";
+
+        return;
+    }
+
+    if (chosen.length !== 3) {
+
+        resultDiv.innerHTML =
+            "<span class='warning'>" +
+            "Wybierz dokładnie 3 osoby." +
+            "</span>";
+
+        return;
+    }
+
+    if (chosen.includes(ownPersonByVoter[voter])) {
+
+        resultDiv.innerHTML =
+            "<span class='warning'>" +
+            "Nie możesz wybrać siebie." +
+            "</span>";
+
+        return;
+    }
+
+    isSubmitting = true;
+
+    submitButton.disabled = true;
+
+    renderPeople();
+
+    resultDiv.textContent =
+        "⏳ Sprawdzanie i zapisywanie wyboru...";
+
+    try {
+
+        await db.runTransaction(async transaction => {
+
+            const drawRefs = voters.map(
+                name => drawCollection.doc(voterDocId(name))
+            );
+
+            const lockRefs = people.map(
+                person => lockCollection.doc(personDocId(person.id))
+            );
+
+            // Wszystkie odczyty wykonujemy przed pierwszym zapisem.
+
+            const drawDocs = await Promise.all(
+                drawRefs.map(ref => transaction.get(ref))
+            );
+
+            const lockDocs = await Promise.all(
+                lockRefs.map(ref => transaction.get(ref))
+            );
+
+            const {
+                drawnVoters,
+                takenPeople
+            } = validateAndBuildState(drawDocs, lockDocs);
+
+            // Czy ta osoba już głosowała?
+
+            if (drawnVoters.has(voter)) {
+                throw new Error("ALREADY_VOTED");
+            }
+
+            // Czy ktoś wcześniej wybrał którąś z tych osób?
+
+            if (chosen.some(id => takenPeople.has(id))) {
+                throw new Error("PERSON_TAKEN");
+            }
+
+            // Czy wybór zawiera prawidłowe osoby?
+
+            if (
+                chosen.some(
+                    id => !people.some(person => person.id === id)
+                )
+            ) {
+                throw new Error("INVALID_PERSON");
+            }
+
+            // Czy głosujący nie wybrał samego siebie?
+
+            if (chosen.includes(ownPersonByVoter[voter])) {
+                throw new Error("OWN_PERSON");
+            }
+
+            // Pozostali głosujący.
+
+            const remainingVoters = voters.filter(
+                name =>
+                    !drawnVoters.has(name) &&
+                    name !== voter
+            );
+
+            // Pozostałe dostępne osoby.
+
+            const remainingPeople = people
+                .map(person => person.id)
+                .filter(
+                    id =>
+                        !takenPeople.has(id) &&
+                        !chosen.includes(id)
                 );
 
-                const lockRefs = groupNumbers.map(group =>
-                    lockCollection.doc(lockId(group))
-                );
+            // KLUCZOWE ZABEZPIECZENIE:
+            // sprawdzamy, czy każdy pozostały głosujący
+            // będzie mógł wybrać dokładnie 3 osoby.
+            //
+            // Jeśli nie, transakcja zostanie przerwana.
 
-                const drawDocs = await Promise.all(
-                    drawRefs.map(ref => transaction.get(ref))
-                );
+            if (
+                !canCompleteAssignment(
+                    remainingVoters,
+                    remainingPeople
+                )
+            ) {
+                throw new Error("WOULD_BLOCK_REMAINING_VOTERS");
+            }
 
-                const lockDocs = await Promise.all(
-                    lockRefs.map(ref => transaction.get(ref))
-                );
+            // Zapis wyboru głosującego.
 
-                const drawnUsers = new Set();
-                const takenGroups = new Set();
-
-                drawDocs.forEach(doc => {
-                    if (!doc.exists) return;
-
-                    const data = doc.data();
-                    if (users.includes(data.user)) drawnUsers.add(data.user);
-
-                    const group = Number(data.group);
-                    if (groupNumbers.includes(group)) takenGroups.add(group);
-                });
-
-                lockDocs.forEach(doc => {
-                    if (!doc.exists) return;
-
-                    const group = Number(doc.data().group);
-                    if (groupNumbers.includes(group)) takenGroups.add(group);
-                });
-
-                if (drawnUsers.has(selectedName)) {
-                    throw new Error("ALREADY_DRAWN");
+            transaction.set(
+                drawCollection.doc(voterDocId(voter)),
+                {
+                    year: CURRENT_YEAR,
+                    voter,
+                    selectedPeople: chosen,
+                    selectedNames: chosen.map(
+                        id => personById(id).name
+                    ),
+                    timestamp:
+                        firebase.firestore.FieldValue.serverTimestamp()
                 }
+            );
 
-                if (takenGroups.has(selectedGroup)) {
-                    throw new Error("GROUP_TAKEN");
-                }
+            // Zablokowanie trzech wybranych osób.
 
-                // Własna grupa sprawdzana dopiero po kliknięciu.
-                if (userGroups[selectedName] === selectedGroup) {
-                    throw new Error("OWN_GROUP");
-                }
-
-                const remainingUsers = users.filter(
-                    user => !drawnUsers.has(user) && user !== selectedName
-                );
-
-                const remainingGroups = groupNumbers.filter(
-                    group => !takenGroups.has(group) && group !== selectedGroup
-                );
-
-                if (!canCompleteAssignment(remainingUsers, remainingGroups)) {
-                    throw new Error("WOULD_BLOCK_REMAINING_USER");
-                }
+            chosen.forEach(personId => {
 
                 transaction.set(
-                    drawCollection.doc(drawId(selectedName)),
+                    lockCollection.doc(personDocId(personId)),
                     {
                         year: CURRENT_YEAR,
-                        user: selectedName,
-                        group: selectedGroup,
-                        winnerMembers: groups[selectedGroup],
-                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-                    }
-                );
-
-                transaction.set(
-                    lockCollection.doc(lockId(selectedGroup)),
-                    {
-                        year: CURRENT_YEAR,
-                        group: selectedGroup,
-                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        personId,
+                        personName: personById(personId).name,
+                        voter,
+                        timestamp:
+                            firebase.firestore.FieldValue.serverTimestamp()
                     }
                 );
             });
+        });
 
-            resultDiv.innerHTML =
-                "<span class='success'>🎉 Losowanie zakończone!</span>" +
-                "<div class='winner'>Twoja grupa: " +
-                escapeHtml(groupLetter(selectedGroup)) + "</div>" +
-                "<br>👥 Osoby w grupie:<br><strong>" +
-                escapeHtml(groups[selectedGroup].join(", ")) + "</strong>";
+        selectedPeople.clear();
 
-            qrCodeDiv.innerHTML = "";
-            new QRCode(qrCodeDiv, {
-                text: window.location.href,
-                width: 150,
-                height: 150
-            });
+        resultDiv.innerHTML =
+            "<span class='success'>🎉 Wybór został zapisany!</span>" +
+            "<br>Twoje 3 osoby: <strong>" +
+            escapeHtml(
+                chosen
+                    .map(id => personById(id).name)
+                    .join(", ")
+            ) +
+            "</strong>" +
+            "<br>Pozostałe wyniki są ukryte dla uczestników.";
 
-        } catch (error) {
-            console.error(error);
+    } catch (error) {
 
-            const messages = {
-                ALREADY_DRAWN: "To imię ma już wykonane losowanie.",
-                GROUP_TAKEN: "Ta grupa jest już zajęta. Wybierz inną.",
-                OWN_GROUP: "Nie możesz wylosować własnej grupy. Wybierz inną.",
-                WOULD_BLOCK_REMAINING_USER:
-                    "Ten wybór uniemożliwiłby dokończenie losowania. Wybierz inną grupę."
-            };
+        console.error(error);
 
-            resultDiv.innerHTML =
-                "<span class='warning'>" +
-                escapeHtml(messages[error.message] || "Wystąpił błąd. Spróbuj ponownie.") +
-                "</span>";
-        } finally {
-            await updateEverything();
-        }
-    });
+        const messages = {
+
+            ALREADY_VOTED:
+                "To imię ma już zapisany wybór.",
+
+            PERSON_TAKEN:
+                "Co najmniej jedna z wybranych osób została już wybrana. Odśwież listę i spróbuj ponownie.",
+
+            OWN_PERSON:
+                "Nie możesz wybrać siebie.",
+
+            INVALID_PERSON:
+                "Nieprawidłowy wybór.",
+
+            WOULD_BLOCK_REMAINING_VOTERS:
+                "Ten wybór zablokowałby poprawne losowanie dla pozostałych osób. Wybierz inny zestaw.",
+
+            DATA_INCONSISTENT:
+                "Dane losowania w bazie są niespójne. Administrator powinien sprawdzić lub zresetować losowanie."
+        };
+
+        resultDiv.innerHTML =
+            "<span class='warning'>" +
+            escapeHtml(
+                messages[error.message] ||
+                "Nie udało się zapisać wyboru. Spróbuj ponownie."
+            ) +
+            "</span>";
+
+    } finally {
+
+        isSubmitting = false;
+
+        await updateEverything();
+    }
 });
 
 // ------------------------------------------------------------
-// Aktualizacje na żywo.
+// AKTUALIZACJE NA ŻYWO
 // ------------------------------------------------------------
 
 function setupRealtimeUpdates() {
-    drawCollection.where("year", "==", CURRENT_YEAR).onSnapshot(
-        () => updateAvailableUsers(),
-        error => console.error(error)
-    );
 
-    lockCollection.where("year", "==", CURRENT_YEAR).onSnapshot(
-        () => updateGroupButtons(),
-        error => console.error(error)
-    );
+    drawCollection
+        .where("year", "==", CURRENT_YEAR)
+        .onSnapshot(
+            () => updateEverything(),
+            error => console.error("Aktualizacja losowań:", error)
+        );
+
+    lockCollection
+        .where("year", "==", CURRENT_YEAR)
+        .onSnapshot(
+            () => updateEverything(),
+            error => console.error("Aktualizacja blokad:", error)
+        );
 }
 
 // ------------------------------------------------------------
-// PANEL ADMINISTRATORA — podwójne kliknięcie nagłówka.
+// PANEL ADMINISTRATORA
+// Podwójne kliknięcie nagłówka
 // ------------------------------------------------------------
 
-document.getElementById("title").addEventListener("dblclick", () => {
-    adminPanel.style.display = "block";
-    adminLogin.style.display = "block";
-});
+document.getElementById("title").addEventListener(
+    "dblclick",
+    () => {
 
-document.getElementById("adminLoginButton").addEventListener("click", async () => {
-    try {
-        await auth.signInWithEmailAndPassword(
-            document.getElementById("adminEmail").value.trim(),
-            document.getElementById("adminPassword").value
-        );
+        adminPanel.style.display = "block";
+        adminLogin.style.display = "block";
+    }
+);
+
+// ------------------------------------------------------------
+// LOGOWANIE ADMINISTRATORA
+// ------------------------------------------------------------
+
+document.getElementById("adminLoginButton").addEventListener(
+    "click",
+    async () => {
+
+        try {
+
+            await auth.signInWithEmailAndPassword(
+                document.getElementById("adminEmail").value.trim(),
+                document.getElementById("adminPassword").value
+            );
+
+            if (!isAdmin()) {
+
+                await auth.signOut();
+
+                throw new Error("NOT_ADMIN");
+            }
+
+            adminLogin.style.display = "none";
+            adminControls.style.display = "block";
+            adminLoginResult.textContent = "";
+
+        } catch (error) {
+
+            adminLoginResult.innerHTML =
+                "<span class='warning'>" +
+                (
+                    error.message === "NOT_ADMIN"
+                        ? "To konto nie ma uprawnień administratora."
+                        : "Nie udało się zalogować."
+                ) +
+                "</span>";
+        }
+    }
+);
+
+// ------------------------------------------------------------
+// POKAŻ WYNIKI — TYLKO ADMINISTRATOR
+// ------------------------------------------------------------
+
+document.getElementById("loadLogs").addEventListener(
+    "click",
+    async () => {
 
         if (!isAdmin()) {
-            await auth.signOut();
-            throw new Error("NOT_ADMIN");
-        }
 
-        adminLogin.style.display = "none";
-        adminControls.style.display = "block";
-        adminLoginResult.textContent = "";
-    } catch (error) {
-        adminLoginResult.innerHTML =
-            "<span class='warning'>" +
-            (error.message === "NOT_ADMIN"
-                ? "To konto nie ma uprawnień administratora."
-                : "Nie udało się zalogować.") +
-            "</span>";
-    }
-});
+            alert("Brak uprawnień administratora.");
 
-document.getElementById("loadLogs").addEventListener("click", async () => {
-    if (!isAdmin()) {
-        alert("Brak uprawnień administratora.");
-        return;
-    }
-
-    try {
-        const snapshot = await drawCollection
-            .where("year", "==", CURRENT_YEAR).get();
-
-        adminLogs.innerHTML = "";
-
-        if (snapshot.empty) {
-            adminLogs.textContent = "Brak wyników.";
             return;
         }
 
-        snapshot.docs.forEach(doc => {
-            const data = doc.data();
-            const group = Number(data.group);
-            const div = document.createElement("div");
-            div.className = "log";
+        try {
 
-            div.innerHTML =
-                "👤 <strong>" + escapeHtml(data.user) + "</strong>" +
-                "<br>🎯 Grupa: <strong>" + escapeHtml(groupLetter(group)) + "</strong>" +
-                "<br>👥 " + escapeHtml((groups[group] || []).join(", "));
+            const snapshot = await drawCollection
+                .where("year", "==", CURRENT_YEAR)
+                .get();
 
-            adminLogs.appendChild(div);
-        });
-    } catch (error) {
-        console.error(error);
-        adminLogs.textContent = "Nie udało się pobrać wyników.";
-    }
-});
+            adminLogs.innerHTML = "";
 
-document.getElementById("resetData").addEventListener("click", async () => {
-    if (!isAdmin()) {
-        alert("Brak uprawnień administratora.");
-        return;
-    }
+            if (snapshot.empty) {
 
-    if (prompt("Wpisz RESET, aby usunąć wyniki losowania 2026.") !== "RESET") {
-        return;
-    }
+                adminLogs.textContent = "Brak wyników.";
 
-    try {
-        const [draws, locks] = await Promise.all([
-            drawCollection.where("year", "==", CURRENT_YEAR).get(),
-            lockCollection.where("year", "==", CURRENT_YEAR).get()
-        ]);
+                return;
+            }
 
-        const refs = [
-            ...draws.docs.map(doc => doc.ref),
-            ...locks.docs.map(doc => doc.ref)
-        ];
+            snapshot.docs.forEach(doc => {
 
-        for (let i = 0; i < refs.length; i += 450) {
-            const batch = db.batch();
-            refs.slice(i, i + 450).forEach(ref => batch.delete(ref));
-            await batch.commit();
+                const data = doc.data();
+
+                const div = document.createElement("div");
+
+                div.className = "log";
+
+                div.innerHTML =
+                    "👤 <strong>" +
+                    escapeHtml(data.voter) +
+                    "</strong>" +
+                    "<br>🎯 Wybrane osoby: <strong>" +
+                    escapeHtml(
+                        (data.selectedNames || []).join(", ")
+                    ) +
+                    "</strong>";
+
+                adminLogs.appendChild(div);
+            });
+
+        } catch (error) {
+
+            console.error(error);
+
+            adminLogs.textContent =
+                "Nie udało się pobrać wyników.";
         }
-
-        alert("Losowanie zostało zresetowane.");
-        adminLogs.innerHTML = "";
-        resultDiv.innerHTML = "";
-        qrCodeDiv.innerHTML = "";
-        await updateEverything();
-    } catch (error) {
-        console.error(error);
-        alert("Nie udało się zresetować losowania.");
     }
-});
-
-document.getElementById("adminLogout").addEventListener("click", async () => {
-    try {
-        await auth.signOut();
-        adminControls.style.display = "none";
-        adminLogin.style.display = "block";
-        adminLogs.innerHTML = "";
-        await auth.signInAnonymously();
-    } catch (error) {
-        console.error(error);
-        alert("Nie udało się wylogować.");
-    }
-});
+);
 
 // ------------------------------------------------------------
-// START
+// RESET LOSOWANIA — TYLKO ADMINISTRATOR
+// ------------------------------------------------------------
+
+document.getElementById("resetData").addEventListener(
+    "click",
+    async () => {
+
+        if (!isAdmin()) {
+
+            alert("Brak uprawnień administratora.");
+
+            return;
+        }
+
+        if (
+            prompt(
+                "Wpisz RESET, aby usunąć wyniki losowania 2026."
+            ) !== "RESET"
+        ) {
+            return;
+        }
+
+        try {
+
+            const [draws, locks] = await Promise.all([
+
+                drawCollection
+                    .where("year", "==", CURRENT_YEAR)
+                    .get(),
+
+                lockCollection
+                    .where("year", "==", CURRENT_YEAR)
+                    .get()
+            ]);
+
+            const refs = [
+                ...draws.docs.map(doc => doc.ref),
+                ...locks.docs.map(doc => doc.ref)
+            ];
+
+            for (let i = 0; i < refs.length; i += 450) {
+
+                const batch = db.batch();
+
+                refs
+                    .slice(i, i + 450)
+                    .forEach(ref => batch.delete(ref));
+
+                await batch.commit();
+            }
+
+            alert("Losowanie zostało zresetowane.");
+
+            adminLogs.innerHTML = "";
+            resultDiv.textContent = "";
+
+            selectedPeople.clear();
+
+            await updateEverything();
+
+        } catch (error) {
+
+            console.error(error);
+
+            alert("Nie udało się zresetować losowania.");
+        }
+    }
+);
+
+// ------------------------------------------------------------
+// WYLOGOWANIE ADMINISTRATORA
+// ------------------------------------------------------------
+
+document.getElementById("adminLogout").addEventListener(
+    "click",
+    async () => {
+
+        try {
+
+            await auth.signOut();
+
+            adminControls.style.display = "none";
+            adminLogin.style.display = "block";
+            adminLogs.innerHTML = "";
+
+            await auth.signInAnonymously();
+
+        } catch (error) {
+
+            console.error(error);
+
+            alert("Nie udało się wylogować.");
+        }
+    }
+);
+
+// ------------------------------------------------------------
+// START APLIKACJI
 // ------------------------------------------------------------
 
 async function startApplication() {
+
     try {
+
         if (!auth.currentUser) {
             await auth.signInAnonymously();
         }
 
         await updateEverything();
+
         setupRealtimeUpdates();
+
     } catch (error) {
+
         console.error("Błąd startu:", error);
-        availableDiv.textContent = "Nie udało się połączyć z bazą danych.";
+
+        availableDiv.textContent =
+            "Nie udało się połączyć z bazą danych.";
+
+        submitButton.disabled = true;
     }
 }
 
 startApplication();
+
 </script>
 </body>
 </html>
